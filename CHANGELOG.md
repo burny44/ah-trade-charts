@@ -1,0 +1,17 @@
+# Changelog
+
+## 1.0.0
+First release.
+- Price history from Auctionator full scans (summary and replicate mode), per
+  auction house (Horde / Alliance / Neutral), shared by all characters.
+- One-time import of Auctionator's own price history.
+- Charts tab in the auction house + read-only window from the minimap / `/ahtc`.
+- Ranges 1D–All with period navigation; per-range resolution (raw / hourly / daily).
+- Favorites, groups, compare mode with relative %.
+- Crafting groups: ingredient amounts, items per craft, vendor ingredients,
+  sell price vs. craft cost with profit shading.
+- Live price refresh on click and "Refresh all".
+- Buying from the chart (stackables and single items).
+- Trade log: purchases via the Buy window, sales from mailbox invoices,
+  manual trades with spent / received / profit.
+- XML export script (`tools/export_xml.py`).

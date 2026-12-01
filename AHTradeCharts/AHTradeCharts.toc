@@ -1,0 +1,25 @@
+## Interface: 16001
+## Title: AH Trade Charts
+## Notes: Auction house price history charts, crafting profit, buying and a trade log - built on Auctionator scans. /ahtc
+## Author: burny
+## Version: 1.0.0
+## IconTexture: Interface\Icons\INV_Misc_Coin_01
+## OptionalDeps: Auctionator
+## SavedVariables: AHTradeChartsDB
+## Category: Auction/Economy
+
+Libs\LibStub\LibStub.lua
+Libs\CallbackHandler-1.0\CallbackHandler-1.0.lua
+Libs\LibDataBroker-1.1\LibDataBroker-1.1.lua
+Libs\LibDBIcon-1.0\LibDBIcon-1.0.lua
+
+Core.lua
+Data.lua
+Capture.lua
+Refresh.lua
+Buy.lua
+Ledger.lua
+Import.lua
+Chart.lua
+MainFrame.lua
+LogView.lua
