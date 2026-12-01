@@ -185,7 +185,7 @@ local function AddTicked(tr)
       local n = tonumber(text)
       if not n or n <= 0 then return ns.Print("please enter a number.") end
       local added = ns.Ledger:AddPart(tr, e.id, n)
-      ns.Print(("added %d %s to %s."):format(added, e.name, tr.name))
+      ns.Debug(("added %d %s to %s."):format(added, e.name, tr.name))
       wipe(checked)
     end)
     return
@@ -195,7 +195,7 @@ local function AddTicked(tr)
     if ns.Ledger:AddPart(tr, r.entry.id) > 0 then added = added + 1 end
   end
   wipe(checked)
-  ns.Print(("added %d entr%s to %s."):format(added, added == 1 and "y" or "ies", tr.name))
+  ns.Debug(("added %d entr%s to %s."):format(added, added == 1 and "y" or "ies", tr.name))
 end
 
 local function AddToTradeMenu()
@@ -260,7 +260,7 @@ local function ButtonB()
     for _, i in ipairs(parts) do ns.Ledger:RemovePart(current, i) end
   else
     for _, r in ipairs(picked) do ns.Ledger:Delete(r.entry.id) end
-    ns.Print(("deleted %d log entr%s."):format(#picked, #picked == 1 and "y" or "ies"))
+    ns.Debug(("deleted %d log entr%s."):format(#picked, #picked == 1 and "y" or "ies"))
   end
   wipe(checked)
 end

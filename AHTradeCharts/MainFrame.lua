@@ -394,7 +394,7 @@ local function AddToGroupMenu(name)
       if shown < MAX_GROUPS_IN_MENU then
         table.insert(entries, { text = g.name, func = function()
           ns.Data:AddToGroup(g, name)
-          ns.Print(name .. " added to " .. g.name .. ".")
+          ns.Debug(name .. " added to " .. g.name .. ".")
         end })
         shown = shown + 1
       else
@@ -465,7 +465,7 @@ local function ItemMenu(name, group)
     UI:Prompt("Name of the new group", name, function(groupName)
       local g = ns.Data:CreateGroup(groupName, { name })
       ns.Data:SetProduct(g, name)
-      ns.Print("group '" .. groupName .. "' created with " .. name .. " as the crafted item. Add ingredients: right-click them > Add to group.")
+      ns.Print("group '" .. groupName .. "' created - right-click ingredients > Add to group.")
     end)
   end })
   table.insert(entries, { text = SelectedIndex(name) and "Remove from comparison" or "Add to comparison",

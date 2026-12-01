@@ -188,7 +188,7 @@ function Import:Run(manual)
     house = ns.Data:GetHouse(houseKey, true),
     pending = {}, items = 0, points = 0, unnamed = 0,
   }
-  ns.Print("importing Auctionator's price history into " .. houseKey .. "...")
+  ns.Debug("importing Auctionator's price history into " .. houseKey .. "...")
   runner:SetScript("OnUpdate", function()
     local okStep, errStep = pcall(Step, st)
     if not okStep then

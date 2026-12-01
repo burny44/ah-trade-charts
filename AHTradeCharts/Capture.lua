@@ -93,7 +93,7 @@ local function Finish()
 
   table.insert(h.scans, { t = s.t, items = stored, auctions = s.total })
   Capture.lastFullCapture = time()
-  ns.Print(("recorded %d items from a full scan of %s (%d auctions)%s. Open with /ahtc."):format(
+  ns.Print(("recorded %d items from a full scan of %s (%d auctions)%s."):format(
     stored, s.key, s.total, s.dropped > 0 and (", " .. s.dropped .. " without a name skipped") or ""))
   ns:Fire("DATA_CHANGED", s.key)
 end
@@ -171,7 +171,7 @@ end
 local function StartRead(total)
   local key = Capture.currentKey or ns.HouseKey(ns.GetRealm(), ns.DetectHouse())
   state = { total = total, i = 1, agg = {}, missing = {}, requested = {}, dropped = 0, t = time(), key = key }
-  ns.Print(("reading full scan for %s (%d auctions)..."):format(key, total))
+  ns.Debug(("reading full scan for %s (%d auctions)..."):format(key, total))
   reader:SetScript("OnUpdate", ReadBatch)
 end
 
@@ -209,7 +209,7 @@ local function BrowseFinish()
   end
   table.insert(h.scans, { t = b.t, items = stored, mode = "summary" })
   Capture.lastFullCapture = time()
-  ns.Print(("recorded %d items from a full scan (summary mode) of %s%s. Open the Charts tab."):format(
+  ns.Print(("recorded %d items from a full scan (summary mode) of %s%s."):format(
     stored, b.key, b.dropped > 0 and (", " .. b.dropped .. " without a name skipped") or ""))
   ns:Fire("DATA_CHANGED", b.key)
 end
