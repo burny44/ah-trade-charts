@@ -325,8 +325,15 @@ function UI:RefreshList()
     frame.status:SetText(("Last full scan: %s     |cff88ccffOpen the auction house to refresh prices or buy.|r"):format(
       last and ns.FormatAgo(last.t) or "never"))
   end
-  frame.emptyHint:SetShown(items == 0 and not favoritesOnly and not logMode)
-  frame.favHint:SetShown(favoritesOnly and #results == 0)
+  -- an active search that hides everything must say so (easy to miss)
+  local search = frame.search:GetText()
+  local filteredOut = search ~= "" and (#results == 0 or (logMode and #results <= 1))
+  frame.searchHint:SetShown(filteredOut and not logMode)
+  if filteredOut and not logMode then
+    frame.searchHint:SetText(("Nothing matches \"%s\".\n\nClear the search box (the x on the right) to see everything."):format(search))
+  end
+  frame.emptyHint:SetShown(items == 0 and not favoritesOnly and not logMode and not filteredOut)
+  frame.favHint:SetShown(favoritesOnly and #results == 0 and not filteredOut)
 end
 
 ---------------------------------------------------------------------------
@@ -1188,6 +1195,12 @@ local function Build()
   frame.favHint:SetJustifyH("LEFT")
   frame.favHint:SetText("No favorites or groups yet.\n\nIn All items, right-click an item to add it to favorites or to create a group (e.g. a crafted item), then right-click its reagents > Add to group.")
   frame.favHint:Hide()
+
+  frame.searchHint = list:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+  frame.searchHint:SetPoint("TOPLEFT", 4, -10)
+  frame.searchHint:SetWidth(LEFT_W - 10)
+  frame.searchHint:SetJustifyH("LEFT")
+  frame.searchHint:Hide()
 
   -- right-click menu
   local popup = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")

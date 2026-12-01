@@ -114,6 +114,10 @@ local function RenderRows()
     end
   end
   panel.empty:SetShown(#rowsData == 0)
+  if #rowsData == 0 and not current and ns.UI:SearchText() ~= "" and #ns.Ledger:Entries() > 0 then
+    panel.empty:SetText(("No log entries match \"%s\".\n\nClear the search box at the top left to see all %d entries."):format(
+      ns.UI:SearchText(), #ns.Ledger:Entries()))
+  end
   panel.scrollInfo:SetText(#rowsData > visible and ("%d-%d of %d (mouse wheel to scroll)"):format(
     offset + 1, math.min(offset + visible, #rowsData), #rowsData) or "")
 end
@@ -148,8 +152,9 @@ function LogView:Refresh()
     for _, e in ipairs(entries) do
       if e.kind == "buy" then spent = spent + e.total else received = received + e.total end
     end
-    panel.summary:SetText(("%d entries     bought for %s     sold for %s (after AH cut)"):format(
-      #entries, Money(spent), Money(received)))
+    local search = ns.UI:SearchText()
+    panel.summary:SetText(("%d entries%s     bought for %s     sold for %s (after AH cut)"):format(
+      #entries, search ~= "" and (" |cffffd100(filtered by \"" .. search .. "\")|r") or "", Money(spent), Money(received)))
     rowsData = {}
     for _, e in ipairs(entries) do table.insert(rowsData, EntryRow(e)) end
     panel.empty:SetText("No log entries yet.\n\nPurchases made with this addon's Buy window are logged automatically.\nSales are logged when you open your mailbox and the \"Auction successful\" mail is there.")
