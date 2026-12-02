@@ -252,10 +252,9 @@ local function BuildFavoriteEntries(text)
     end
   end
   local rest = {}
-  for name in pairs(ns.db.favorites) do
+  for _, name in ipairs(ns.Data:FavoriteOrder()) do -- your order (drag & drop)
     if not ns.Data:IsGrouped(name) and match(name) then table.insert(rest, name) end
   end
-  table.sort(rest)
   if #rest > 0 and #groups > 0 then
     table.insert(out, { kind = "label", text = "Other favorites" })
   end
@@ -434,6 +433,10 @@ function UI:AskPrice(g, name, itemID)
     end)
 end
 
+local function IndexOf(list, v)
+  for i, x in ipairs(list) do if x == v then return i end end
+end
+
 local function ItemMenu(name, group)
   local entries = { { text = name, title = true } }
   if group then
@@ -459,7 +462,27 @@ local function ItemMenu(name, group)
     else
       table.insert(entries, { text = "Make this the crafted item", func = function() ns.Data:SetProduct(group, name) end })
     end
+    local ii = IndexOf(group.items, name)
+    if ii and ii > 1 then
+      table.insert(entries, { text = "Move up", func = function() ns.Data:MoveItemInGroup(group, name, ii - 1) end })
+    end
+    if ii and ii < #group.items then
+      table.insert(entries, { text = "Move down", func = function() ns.Data:MoveItemInGroup(group, name, ii + 2) end })
+    end
     table.insert(entries, { text = "Remove from " .. group.name, func = function() ns.Data:RemoveFromGroup(group, name) end })
+  end
+  if not group and favoritesOnly and ns.Data:IsFavorite(name) then
+    -- neighbours among the favorites you can see (grouped ones are listed under their group)
+    local order, loose = ns.Data:FavoriteOrder(), {}
+    for _, n in ipairs(order) do if not ns.Data:IsGrouped(n) then loose[#loose + 1] = n end end
+    local li = IndexOf(loose, name)
+    local prev, nxt = li and loose[li - 1], li and loose[li + 1]
+    if prev then
+      table.insert(entries, { text = "Move up", func = function() ns.Data:MoveFavorite(name, IndexOf(order, prev)) end })
+    end
+    if nxt then
+      table.insert(entries, { text = "Move down", func = function() ns.Data:MoveFavorite(name, IndexOf(order, nxt) + 1) end })
+    end
   end
   table.insert(entries, {
     text = ns.Data:IsFavorite(name) and "Remove from favorites" or "Add to favorites",
@@ -501,6 +524,13 @@ local function GroupMenu(g)
     end })
   end
   table.insert(entries, { text = "Compare all items", func = function() UI:CompareGroup(g) end })
+  local gi = IndexOf(ns.Data:Groups(), g)
+  if gi > 1 then
+    table.insert(entries, { text = "Move group up", func = function() ns.Data:MoveGroup(g, gi - 1) end })
+  end
+  if gi < #ns.Data:Groups() then
+    table.insert(entries, { text = "Move group down", func = function() ns.Data:MoveGroup(g, gi + 2) end })
+  end
   for _, e in ipairs({
     { text = g.collapsed and "Expand" or "Collapse", func = function()
       g.collapsed = not g.collapsed
@@ -531,6 +561,110 @@ local function TradeMenu(tr)
     end },
     { text = "|cff888888Cancel|r" },
   })
+end
+
+---------------------------------------------------------------------------
+-- Drag & drop in the Favorites tab
+---------------------------------------------------------------------------
+
+-- What dropping D on T (before or after it) would do: label, action, isAdd
+local function DropAction(D, T, after)
+  if not (D and T) or T == D or T.kind == "label" then return nil end
+  local groups = ns.Data:Groups()
+  if D.kind == "group" then
+    local G = T.group
+    if not G then
+      return "Move to the end", function() ns.Data:MoveGroup(D.group, #groups + 1) end
+    end
+    if G == D.group then return nil end
+    local gi = IndexOf(groups, G)
+    local to = (T.kind == "item" or after) and gi + 1 or gi
+    return "Move here", function() ns.Data:MoveGroup(D.group, to) end
+  elseif D.kind == "item" then
+    local name = D.name
+    if T.group and T.group ~= D.group then
+      if ns.Data:GroupContains(T.group, name) then return "Already in " .. T.group.name end
+      return "Add to " .. T.group.name, function()
+        ns.Data:AddToGroup(T.group, name)
+        ns.Print(name .. " added to " .. T.group.name .. ".")
+      end, true
+    end
+    if D.group and T.group == D.group then
+      local g = D.group
+      if T.kind == "group" then
+        return "Move to the top", function() ns.Data:MoveItemInGroup(g, name, 1) end
+      end
+      local ti = IndexOf(g.items, T.name)
+      return "Move here", function() ns.Data:MoveItemInGroup(g, name, after and ti + 1 or ti) end
+    end
+    if not D.group and not T.group and T.kind == "item" then
+      local ti = IndexOf(ns.Data:FavoriteOrder(), T.name)
+      return "Move here", function() ns.Data:MoveFavorite(name, after and ti + 1 or ti) end
+    end
+  end
+  return nil
+end
+
+local drag -- { entry = ..., row = ... } while dragging
+
+local function DragTarget()
+  for _, row in ipairs(frame.rows) do
+    if row:IsShown() and row.entry and row:IsMouseOver() then
+      local _, cy = GetCursorPosition()
+      cy = cy / row:GetEffectiveScale()
+      local _, centerY = row:GetCenter()
+      return row, cy < centerY -- below the middle = drop after it
+    end
+  end
+end
+
+local function UpdateDrag()
+  if not drag then return end
+  local x, y = GetCursorPosition()
+  local scale = UIParent:GetEffectiveScale()
+  frame.dragLabel:ClearAllPoints()
+  frame.dragLabel:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", x / scale + 14, y / scale - 6)
+  local row, after = DragTarget()
+  local label, action, isAdd = DropAction(drag.entry, row and row.entry, after)
+  local line = frame.dropLine
+  line:ClearAllPoints()
+  frame.dropGlow:ClearAllPoints()
+  if action and isAdd then
+    line:Hide()
+    frame.dropGlow:SetAllPoints(row)
+    frame.dropGlow:Show()
+  elseif action then
+    frame.dropGlow:Hide()
+    line:SetPoint("LEFT", row, after and "BOTTOMLEFT" or "TOPLEFT", 0, 0)
+    line:SetPoint("RIGHT", row, after and "BOTTOMRIGHT" or "TOPRIGHT", 0, 0)
+    line:Show()
+  else
+    line:Hide()
+    frame.dropGlow:Hide()
+  end
+  frame.dragText:SetText(drag.text .. "\n|cff" .. (action and "ffd100" or "888888") .. (label or "drop on a group or between rows") .. "|r")
+end
+
+local function StartDrag(row)
+  local e = row.entry
+  if not favoritesOnly or not e or (e.kind ~= "item" and e.kind ~= "group") then return end
+  frame.popup:Hide()
+  drag = { entry = e, text = e.kind == "group" and e.group.name or e.name }
+  frame.dragLabel:Show()
+  frame.list:SetScript("OnUpdate", UpdateDrag)
+  UpdateDrag()
+end
+
+local function StopDrag()
+  if not drag then return end
+  local row, after = DragTarget()
+  local _, action = DropAction(drag.entry, row and row.entry, after)
+  drag = nil
+  frame.list:SetScript("OnUpdate", nil)
+  frame.dragLabel:Hide()
+  frame.dropLine:Hide()
+  frame.dropGlow:Hide()
+  if action then action() end
 end
 
 local function CreateRow(parent, i)
@@ -601,6 +735,9 @@ local function CreateRow(parent, i)
       end
     end
   end)
+  row:RegisterForDrag("LeftButton")
+  row:SetScript("OnDragStart", function(self) StartDrag(self) end)
+  row:SetScript("OnDragStop", function() StopDrag() end)
   row:SetScript("OnDoubleClick", function(self, button)
     local e = self.entry
     if button ~= "LeftButton" or not (e and e.kind == "item") then return end
@@ -1201,6 +1338,27 @@ local function Build()
   frame.searchHint:SetWidth(LEFT_W - 10)
   frame.searchHint:SetJustifyH("LEFT")
   frame.searchHint:Hide()
+
+  -- drag & drop visuals
+  frame.dropLine = list:CreateTexture(nil, "OVERLAY")
+  frame.dropLine:SetColorTexture(1, 0.82, 0, 1)
+  frame.dropLine:SetHeight(2)
+  frame.dropLine:Hide()
+  frame.dropGlow = list:CreateTexture(nil, "OVERLAY")
+  frame.dropGlow:SetColorTexture(0.3, 1, 0.3, 0.2)
+  frame.dropGlow:Hide()
+  local dragLabel = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+  dragLabel:SetFrameStrata("TOOLTIP")
+  dragLabel:SetSize(220, 36)
+  dragLabel:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+  dragLabel:SetBackdropColor(0.05, 0.05, 0.05, 0.9)
+  dragLabel:SetBackdropBorderColor(1, 0.82, 0, 0.6)
+  dragLabel:Hide()
+  frame.dragText = dragLabel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  frame.dragText:SetPoint("LEFT", 8, 0)
+  frame.dragText:SetPoint("RIGHT", -8, 0)
+  frame.dragText:SetJustifyH("LEFT")
+  frame.dragLabel = dragLabel
 
   -- right-click menu
   local popup = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")

@@ -529,3 +529,52 @@ function Data:CraftNow(h, g)
   local profit = last.min * (1 - self.AH_CUT) - cost.min
   return last.min, cost.min, profit
 end
+
+---------------------------------------------------------------------------
+-- Ordering (drag & drop / move up-down in the Favorites tab)
+---------------------------------------------------------------------------
+local function MoveInList(list, from, to)
+  if from == to or not list[from] then return end
+  local v = table.remove(list, from)
+  if to > from then to = to - 1 end -- the list shrank above the target
+  to = math.max(1, math.min(to, #list + 1))
+  table.insert(list, to, v)
+end
+
+local function IndexOf(list, v)
+  for i, x in ipairs(list) do if x == v then return i end end
+end
+
+-- Move group g so it ends up before position `to` (1..#groups+1).
+function Data:MoveGroup(g, to)
+  MoveInList(self:Groups(), IndexOf(self:Groups(), g), to)
+  ns:Fire("FAVORITES_CHANGED")
+end
+
+function Data:MoveItemInGroup(g, name, to)
+  MoveInList(g.items, IndexOf(g.items, name), to)
+  ns:Fire("FAVORITES_CHANGED")
+end
+
+-- Favorites that are in no group, in your order (new ones at the end, A-Z).
+function Data:FavoriteOrder()
+  ns.db.favOrder = ns.db.favOrder or {}
+  local order, seen, out = ns.db.favOrder, {}, {}
+  for _, name in ipairs(order) do
+    if ns.db.favorites[name] and not seen[name] then seen[name] = true; out[#out + 1] = name end
+  end
+  local new = {}
+  for name in pairs(ns.db.favorites) do
+    if not seen[name] then new[#new + 1] = name end
+  end
+  table.sort(new)
+  for _, name in ipairs(new) do out[#out + 1] = name end
+  ns.db.favOrder = out -- forget removed favorites, remember new ones
+  return out
+end
+
+function Data:MoveFavorite(name, to)
+  local order = self:FavoriteOrder()
+  MoveInList(order, IndexOf(order, name), to)
+  ns:Fire("FAVORITES_CHANGED")
+end

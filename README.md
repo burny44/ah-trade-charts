@@ -32,6 +32,8 @@ one lowest price per day) is imported so the charts aren't empty.
   1D shows every data point, 7D one point per hour, 14D+ one point per day.
 - **Favorites and groups.** Right-click an item for options; Ctrl+click up to 8
   items to compare them (with *Relative %* for items at different price levels).
+- **Reorder by drag & drop** in the Favorites tab: drag groups, items inside a group, or
+  favorites; drop a favorite on a group to add it. *Move up / down* is in the right-click menus too.
 - **Crafting profit:** a group made with *New group with this item* treats that
   item as the crafted one and items added later as ingredients (set amounts via
   right-click). Vendor ingredients (vials…) get a fixed price. The chart shows sell
@@ -72,6 +74,9 @@ It creates `<Ruleset>/<Horde|Alliance|Neutral>/scan-*.xml` (one per scan) and
 
 ## Building a release zip
     ./package.sh
+
+## Tests
+    ./tests/run_all.sh   # runs the addon code outside the game with a small WoW API stub
 
 ## License
 MIT — see [LICENSE](LICENSE). Bundled libraries in `AHTradeCharts/Libs`

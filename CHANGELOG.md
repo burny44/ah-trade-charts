@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- Reorder groups, items inside groups and favorites by drag & drop (or Move up / down).
+- Empty lists say so when the search box is filtering them.
+
 ## 1.0.0
 First release.
 - Price history from Auctionator full scans (summary and replicate mode), per
