@@ -37,13 +37,15 @@ one lowest price per day) is imported so the charts aren't empty.
 - **Crafting profit:** a group made with *New group with this item* treats that
   item as the crafted one and items added later as ingredients (set amounts via
   right-click). Vendor ingredients (vials…) get a fixed price. The chart shows sell
-  price vs. craft cost, shaded green/red, and the profit after the 5% AH cut.
+  price vs. craft cost, shaded green/red, and the profit after the AH cut
+  (5% at the Horde/Alliance AH, 15% at the goblin AH).
 - **Live refresh:** with the AH open, clicking an item or group searches the AH
   for exactly those items. **Refresh all** does every favorite and group item.
 - **Buy** (bottom right, or double-click an item): stackables — enter a quantity,
   *Buy* gets the exact price, *Confirm* buys. Gear — pick a listing, *Buy*.
 - **Log tab:**
-  - purchases made with the Buy window are logged automatically;
+  - purchases made with the Buy window are logged automatically, with a
+    **break-even** sell price (what you must sell each for to not lose money after the cut);
   - sales are logged from "Auction successful" mails when you open your mailbox
     (sale price, AH cut, received) — delete the ones you don't want;
   - **trades**: group log entries by hand (you're asked how many when an entry

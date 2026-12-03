@@ -11,15 +11,17 @@ ns.LogView = LogView
 
 local ROW_H = 18
 local COLS = { -- x offset, width (nil = up to the right edge), justify
-  { 24, 78, "LEFT" },   -- date
-  { 104, 34, "LEFT" },  -- type
-  { 140, 116, "LEFT" }, -- item
-  { 258, 28, "RIGHT" }, -- qty
-  { 288, 64, "RIGHT" }, -- each
-  { 354, 72, "RIGHT" }, -- total
-  { 432, nil, "LEFT" }, -- note
+  { 24, 76, "LEFT" },   -- date
+  { 102, 32, "LEFT" },  -- type
+  { 136, 100, "LEFT" }, -- item
+  { 238, 26, "RIGHT" }, -- qty
+  { 266, 58, "RIGHT" }, -- each
+  { 326, 66, "RIGHT" }, -- total
+  { 394, 64, "RIGHT" }, -- break-even sell price (purchases)
+  { 464, nil, "LEFT" }, -- note
 }
-local HEADERS = { "Date", "Type", "Item", "Qty", "Each", "Total", "" }
+local HEADERS = { "Date", "Type", "Item", "Qty", "Each", "Total", "Break-even", "" }
+
 
 local panel
 local rowsData = {}
@@ -29,6 +31,12 @@ local current -- nil = all entries, or a trade
 
 local function Money(c) return ns.FormatMoney(math.floor((c or 0) + 0.5)) end
 local function Signed(c) return ns.SignedMoney(c) end
+
+-- sell at least this much per item to get your money back after the 5% cut
+local function BreakEvenCol(e)
+  if e.kind ~= "buy" then return "" end
+  return "|cffffd100" .. Money(ns.Data:BreakEven(e.unit)) .. "|r"
+end
 
 local function VisibleRows()
   return math.max(1, math.floor(panel.table:GetHeight() / ROW_H))
@@ -64,6 +72,7 @@ local function EntryRow(e)
       buy and "|cffff6666Buy|r" or "|cff44ff44Sale|r",
       e.name, tostring(left), Money(e.unit),
       buy and ("|cffff6666" .. "-|r" .. Money(value)) or ("|cff44ff44+|r" .. Money(value)),
+      BreakEvenCol(e),
       note,
     },
   }
@@ -83,6 +92,7 @@ local function TradeRows(tr)
           buy and "|cffff6666Buy|r" or "|cff44ff44Sale|r",
           e.name, p.qty < e.qty and (p.qty .. "/" .. e.qty) or tostring(p.qty), Money(e.unit),
           buy and ("|cffff6666-|r" .. Money(amount)) or ("|cff44ff44+|r" .. Money(amount)),
+          BreakEvenCol(e),
           "",
         },
       })
@@ -92,7 +102,7 @@ local function TradeRows(tr)
     table.insert(out, {
       key = "v" .. i, vendorIndex = i,
       cols = { "", "|cff88ccffVendor|r", v.name, tostring(v.qty), Money(v.unit),
-        "|cffff6666-|r" .. Money(v.unit * v.qty), "" },
+        "|cffff6666-|r" .. Money(v.unit * v.qty), "|cffffd100" .. Money(ns.Data:BreakEven(v.unit)) .. "|r", "" },
     })
   end
   return out
@@ -380,6 +390,9 @@ function LogView:Create(parent)
           GameTooltip:AddDoubleLine("Received", Money(e.total), 0.8, 0.8, 0.8, 1, 1, 1)
         else
           GameTooltip:AddDoubleLine("Paid", Money(e.total), 0.8, 0.8, 0.8, 1, 1, 1)
+          GameTooltip:AddLine("Break-even sell price (each):", 1, 0.82, 0)
+          GameTooltip:AddDoubleLine("  Horde / Alliance AH (5% cut)", Money(ns.Data:BreakEven(e.unit, ns.Data.AH_CUT)), 0.8, 0.8, 0.8, 1, 1, 1)
+          GameTooltip:AddDoubleLine("  goblin AH (15% cut)", Money(ns.Data:BreakEven(e.unit, ns.Data.AH_CUT_NEUTRAL)), 0.8, 0.8, 0.8, 1, 1, 1)
         end
         local used = ns.Ledger:Used(e.id)
         GameTooltip:AddDoubleLine("Used in trades", ("%d of %d"):format(used, e.qty), 0.8, 0.8, 0.8, 1, 1, 1)

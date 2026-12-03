@@ -419,7 +419,19 @@ end
 -- other item is a reagent with g.qty[name] (default 1); g.yield = items made
 -- per craft (default 1).
 ---------------------------------------------------------------------------
-Data.AH_CUT = 0.05
+Data.AH_CUT = 0.05          -- Horde / Alliance auction houses
+Data.AH_CUT_NEUTRAL = 0.15  -- goblin (Neutral) auction houses
+
+-- AH cut for an auction house (its data table or key).
+function Data:CutFor(h)
+  local house = type(h) == "table" and h.house or (type(h) == "string" and h:match(" %- (.-)$"))
+  return house == "Neutral" and self.AH_CUT_NEUTRAL or self.AH_CUT
+end
+
+-- Lowest price per item you can sell at without losing money after the cut.
+function Data:BreakEven(paidEach, cut)
+  return paidEach / (1 - (cut or self.AH_CUT))
+end
 
 function Data:IsRecipe(g)
   return g.product ~= nil and self:GroupContains(g, g.product) ~= nil and #g.items > 1
@@ -526,7 +538,7 @@ function Data:CraftNow(h, g)
   local cost = self:CraftCostSeries(h, g, 0)
   cost = cost[#cost]
   if not (last and cost) then return nil end
-  local profit = last.min * (1 - self.AH_CUT) - cost.min
+  local profit = last.min * (1 - self:CutFor(h)) - cost.min
   return last.min, cost.min, profit
 end
 

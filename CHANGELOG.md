@@ -5,6 +5,8 @@
 - Empty lists say so when the search box is filtering them.
 - Log: adding to a trade asks how many only for entries of more than one.
 - Log: "All log entries" shows only what isn't in a trade yet; deleting there removes only that unused part.
+- Log: Break-even column for purchases (price per item to sell at without a loss after the 5% cut; tooltip also shows the goblin AH's 15%).
+- Crafting profit uses the right AH cut: 5% Horde/Alliance, 15% goblin (Neutral) AH.
 
 ## 1.0.0
 First release.

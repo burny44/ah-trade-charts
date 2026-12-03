@@ -57,3 +57,16 @@ assert(grom.qty == 45 and not grom.deleted, "entry shrunk to what the trade uses
 ns.LogView:Show(nil)
 show("general log after deleting the rest:")
 print("log test passed")
+
+-- break-even column: paid 3500 each -> 3500 / 0.95 = 3684.2 -> 3684c
+ns.LogView:Show(tr)
+local found
+for _, r in ipairs(logRows()) do
+  local c = rawget(r, "data").cols
+  if c[3] == "Gromsblood" then found = c[7] end
+end
+print("break-even Gromsblood: " .. tostring(found))
+assert(found and found:find("3684c"), "3500 / 0.95")
+assert(math.abs(ns.Data:BreakEven(3500, 0.15) - 4117.6) < 0.1, "goblin AH 15%")
+assert(ns.Data:CutFor("PvE - Neutral") == 0.15 and ns.Data:CutFor({ house = "Horde" }) == 0.05)
+print("break-even test passed")

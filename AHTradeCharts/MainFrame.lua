@@ -775,7 +775,7 @@ local function CreateRow(parent, i)
         if sell then
           GameTooltip:AddDoubleLine("Sells for", ns.FormatMoney(sell), 1, 1, 1)
           GameTooltip:AddDoubleLine("Craft cost", ns.FormatMoney(cost), 1, 1, 1)
-          GameTooltip:AddDoubleLine("Profit (after 5% AH cut)", SignedMoney(profit), 1, 1, 1)
+          GameTooltip:AddDoubleLine(("Profit (after %d%% AH cut)"):format(ns.Data:CutFor(ViewHouse()) * 100), SignedMoney(profit), 1, 1, 1)
         end
         GameTooltip:AddLine("Click: sell price vs. craft cost chart", 0.6, 0.6, 0.6)
       else
@@ -909,8 +909,8 @@ local function RefreshCraft(g, fromT, toT, res)
   local sell, cost, profit = ns.Data:CraftNow(h, g)
   if sell then
     frame.bigValue:SetText(SignedMoney(profit))
-    frame.stats:SetText(("|cffffd100Sells|r %s   |cffff6666Costs|r %s   profit per craft after 5%% AH cut (%+.0f%%)"):format(
-      ns.FormatMoney(sell), ns.FormatMoney(cost), cost > 0 and profit / cost * 100 or 0))
+    frame.stats:SetText(("|cffffd100Sells|r %s   |cffff6666Costs|r %s   profit per craft after %d%% AH cut (%+.0f%%)"):format(
+      ns.FormatMoney(sell), ns.FormatMoney(cost), ns.Data:CutFor(h) * 100, cost > 0 and profit / cost * 100 or 0))
   else
     frame.bigValue:SetText("")
     frame.stats:SetText("Not enough price data yet for the crafted item and all ingredients.")
@@ -947,7 +947,8 @@ local function RefreshCraft(g, fromT, toT, res)
     end
     local s = nears[1]
     if s and c then
-      GameTooltip:AddDoubleLine("Profit (after 5% AH cut)", SignedMoney(s.min * (1 - ns.Data.AH_CUT) - c.min), 1, 1, 1)
+      GameTooltip:AddDoubleLine(("Profit (after %d%% AH cut)"):format(ns.Data:CutFor(h) * 100),
+        SignedMoney(s.min * (1 - ns.Data:CutFor(h)) - c.min), 1, 1, 1)
     end
   end
   frame.chart:SetMulti({
@@ -955,7 +956,7 @@ local function RefreshCraft(g, fromT, toT, res)
     { name = "Craft cost", color = CRAFT_COLORS.cost, points = ns.Data:CraftCostSeries(h, g, fromT) },
   }, fromT, toT, false, {
     -- green where selling (after the AH cut) beats the cost, red where it doesn't
-    fill = { a = 1, b = 2, good = function(sellV, costV) return sellV * (1 - ns.Data.AH_CUT) > costV end },
+    fill = { a = 1, b = 2, good = function(sellV, costV) return sellV * (1 - ns.Data:CutFor(h)) > costV end },
   }, res)
 end
 
