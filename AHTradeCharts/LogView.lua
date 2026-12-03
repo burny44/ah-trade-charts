@@ -28,6 +28,8 @@ local rowsData = {}
 local checked = {}
 local offset = 0
 local current -- nil = all entries, or a trade
+local showDeleted -- the "Deleted entries" view
+LogView.DELETED = {} -- pass to Show() for the deleted entries view
 
 local function Money(c) return ns.FormatMoney(math.floor((c or 0) + 0.5)) end
 local function Signed(c) return ns.SignedMoney(c) end
@@ -74,6 +76,23 @@ local function EntryRow(e)
       buy and ("|cffff6666" .. "-|r" .. Money(value)) or ("|cff44ff44+|r" .. Money(value)),
       BreakEvenCol(e),
       note,
+    },
+  }
+end
+
+-- Deleted entries view: what was deleted and can be restored.
+local function DeletedRow(e)
+  local buy = e.kind == "buy"
+  local n = ns.Ledger:DeletedQty(e)
+  return {
+    key = "d" .. e.id, entry = e,
+    cols = {
+      date("%d %b %H:%M", e.t),
+      buy and "|cffff6666Buy|r" or "|cff44ff44Sale|r",
+      e.name, tostring(n), Money(e.unit),
+      "|cff888888" .. Money(e.unit * n) .. "|r",
+      BreakEvenCol(e),
+      e.deleted and "|cff888888deleted|r" or ("|cff888888rest deleted (%d kept)|r"):format(e.qty),
     },
   }
 end
@@ -125,7 +144,7 @@ local function RenderRows()
     end
   end
   panel.empty:SetShown(#rowsData == 0)
-  if #rowsData == 0 and not current and ns.UI:SearchText() ~= "" and #ns.Ledger:Unassigned() > 0 then
+  if #rowsData == 0 and not current and not showDeleted and ns.UI:SearchText() ~= "" and #ns.Ledger:Unassigned() > 0 then
     panel.empty:SetText(("No log entries match \"%s\".\n\nClear the search box at the top left to see all %d entries."):format(
       ns.UI:SearchText(), #ns.Ledger:Unassigned()))
   end
@@ -144,7 +163,17 @@ function LogView:Refresh()
     for _, tr in ipairs(ns.Ledger:Trades()) do if tr == current then found = true end end
     if not found then current = nil end
   end
-  if current then
+  if showDeleted then
+    local list = ns.Ledger:Deleted(ns.UI:SearchText())
+    panel.title:SetText("Deleted entries")
+    panel.big:SetText("")
+    panel.summary:SetText(("%d deleted. Tick the ones you want back and click \"Restore ticked\"."):format(#list))
+    rowsData = {}
+    for _, e in ipairs(list) do table.insert(rowsData, DeletedRow(e)) end
+    panel.empty:SetText("Nothing deleted.")
+    panel.btnA:Hide()
+    panel.btnB:SetText("Restore ticked")
+  elseif current then
     local s = ns.Ledger:Summary(current)
     panel.title:SetText(current.name)
     panel.big:SetText(Signed(s.profit))
@@ -184,8 +213,11 @@ function LogView:Refresh()
 end
 
 function LogView:Show(trade)
-  if current ~= trade then wipe(checked); offset = 0 end
-  current = trade
+  local deleted = trade == LogView.DELETED
+  if deleted then trade = nil end
+  if current ~= trade or showDeleted ~= deleted then wipe(checked); offset = 0 end
+  current, showDeleted = trade, deleted
+  panel.btnA:SetShown(not deleted)
   panel:Show()
   self:Refresh()
 end
@@ -194,7 +226,7 @@ function LogView:Hide()
   if panel then panel:Hide() end
 end
 
-function LogView:Current() return current end
+function LogView:Current() return showDeleted and LogView.DELETED or current end
 
 ---------------------------------------------------------------------------
 -- Actions
@@ -281,7 +313,10 @@ end
 local function ButtonB()
   local picked = CheckedIDs()
   if #picked == 0 then return ns.Print("tick one or more entries first.") end
-  if current then
+  if showDeleted then
+    for _, r in ipairs(picked) do ns.Ledger:Restore(r.entry.id) end
+    ns.Print(("restored %d log entr%s."):format(#picked, #picked == 1 and "y" or "ies"))
+  elseif current then
     -- remove from the end so indexes stay valid
     local vendors, parts = {}, {}
     for _, r in ipairs(picked) do

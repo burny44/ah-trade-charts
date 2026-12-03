@@ -175,7 +175,9 @@ local function RefreshRows()
       elseif entry.kind == "ledgerall" or entry.kind == "trade" then
         local tr = entry.trade
         row.icon:SetSize(20, 20)
-        row.icon:SetTexture(tr and "Interface\\Icons\\INV_Misc_Coin_02" or "Interface\\Icons\\INV_Misc_Note_01")
+        row.icon:SetTexture(tr and "Interface\\Icons\\INV_Misc_Coin_02"
+          or entry.deletedView and "Interface\\Icons\\INV_Misc_Bag_EnchantedRunecloth"
+          or "Interface\\Icons\\INV_Misc_Note_01")
         row.icon:Show()
         row.name:SetFontObject("GameFontNormal")
         if tr then
@@ -186,6 +188,10 @@ local function RefreshRows()
           else
             row.count:SetText("|cff888888empty|r")
           end
+        elseif entry.deletedView then
+          row.name:SetText("Deleted entries")
+          row.name:SetTextColor(0.6, 0.6, 0.6)
+          row.count:SetText("|cff888888" .. #ns.Ledger:Deleted() .. "|r")
         else
           row.name:SetText("All log entries")
           row.name:SetTextColor(1, 0.82, 0)
@@ -193,7 +199,7 @@ local function RefreshRows()
         end
         row.fav:Hide()
         row.selected:SetColorTexture(1, 0.82, 0, 0.15)
-        row.selected:SetShown(logSel == tr)
+        row.selected:SetShown(logSel == (entry.deletedView and ns.LogView.DELETED or tr))
       else -- label
         row.icon:Hide()
         row.name:SetFontObject("GameFontDisable")
@@ -288,6 +294,9 @@ function UI:RefreshList()
       if text == "" or tr.name:lower():find(text, 1, true) then
         table.insert(results, { kind = "trade", trade = tr })
       end
+    end
+    if #ns.Ledger:Deleted() > 0 then
+      table.insert(results, { kind = "ledgerall", deletedView = true })
     end
     ns.LogView:Refresh()
   elseif favoritesOnly then
@@ -712,7 +721,7 @@ local function CreateRow(parent, i)
       if button == "RightButton" and e.trade then
         TradeMenu(e.trade)
       else
-        logSel = e.trade
+        logSel = e.deletedView and ns.LogView.DELETED or e.trade
         ns.LogView:Show(logSel)
         RefreshRows()
       end
@@ -758,6 +767,9 @@ local function CreateRow(parent, i)
       GameTooltip:AddDoubleLine("Received", ns.FormatMoney(math.floor(sm.received + 0.5)), 1, 1, 1)
       GameTooltip:AddDoubleLine("Profit", SignedMoney(sm.profit), 1, 1, 1)
       GameTooltip:AddLine("Click: open   Right-click: rename / delete", 0.6, 0.6, 0.6)
+    elseif e.kind == "ledgerall" and e.deletedView then
+      GameTooltip:AddLine("Deleted entries")
+      GameTooltip:AddLine("Log entries you deleted. Open to restore them.", 1, 1, 1, true)
     elseif e.kind == "ledgerall" then
       GameTooltip:AddLine("All log entries")
       GameTooltip:AddLine("Purchases made with the Buy window and sales from your mailbox.", 1, 1, 1, true)

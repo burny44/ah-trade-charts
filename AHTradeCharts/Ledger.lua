@@ -144,6 +144,40 @@ function Ledger:Delete(id)
   Changed()
 end
 
+-- How much of an entry was deleted: all of it, or the unused rest that
+-- DeleteUnassigned cut off (origQty keeps the original amount).
+function Ledger:DeletedQty(e)
+  local orig = e.origQty or e.qty
+  if e.deleted then return orig end
+  return math.max(0, orig - e.qty)
+end
+
+-- Deleted entries (whole or partly), newest first.
+function Ledger:Deleted(filter)
+  filter = filter and filter ~= "" and filter:lower() or nil
+  local out = {}
+  for _, e in ipairs(self:DB().entries) do
+    if self:DeletedQty(e) > 0 and (not filter or e.name:lower():find(filter, 1, true)) then
+      out[#out + 1] = e
+    end
+  end
+  table.sort(out, function(a, b) return a.t > b.t end)
+  return out
+end
+
+-- Bring a deleted entry back with its full original amount. What it had
+-- in trades when it was deleted isn't put back (add it again by hand).
+function Ledger:Restore(id)
+  local e = self:Get(id)
+  if not e then return end
+  e.deleted = nil
+  if e.origQty and e.origQty > e.qty then
+    e.qty = e.origQty
+    e.total = e.unit * e.qty
+  end
+  Changed()
+end
+
 ---------------------------------------------------------------------------
 -- Trades
 ---------------------------------------------------------------------------

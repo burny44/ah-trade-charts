@@ -70,3 +70,22 @@ assert(found and found:find("3684c"), "3500 / 0.95")
 assert(math.abs(ns.Data:BreakEven(3500, 0.15) - 4117.6) < 0.1, "goblin AH 15%")
 assert(ns.Data:CutFor("PvE - Neutral") == 0.15 and ns.Data:CutFor({ house = "Horde" }) == 0.05)
 print("break-even test passed")
+
+-- deleted entries can be restored: the partly deleted Gromsblood (15 of 60)
+-- and a fully deleted entry
+L:AddBuy("Blindweed", 5, 10000)
+local bw = L:DB().entries[#L:DB().entries]
+L:Delete(bw.id)
+assert(#L:Deleted() == 2, "partly deleted Gromsblood + deleted Blindweed")
+assert(L:DeletedQty(L:Get(1)) == 15 and L:DeletedQty(bw) == 5)
+ns.LogView:Show(ns.LogView.DELETED)
+show("deleted view:")
+for _, r in ipairs(logRows()) do rawget(r, "_OnClick")(r) end
+S.click("Restore ticked")
+assert(#L:Deleted() == 0, "all restored")
+assert(L:Get(1).qty == 60 and L:Get(1).total == 60 * 3500, "Gromsblood back to 60")
+assert(not bw.deleted and bw.qty == 5)
+assert(L:Summary(tr).spentAH == 45 * 3500 + 1500, "trade untouched by restore")
+ns.LogView:Show(nil)
+show("general log after restore:")
+print("restore test passed")
