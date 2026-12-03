@@ -21,6 +21,7 @@ local Ledger = {}
 ns.Ledger = Ledger
 
 local SALE_MATCH_SECONDS = 600 -- same sale seen again in the mailbox
+local KEEP_DELETED = 30 * 86400 -- deleted entries can be restored this long
 
 function Ledger:DB()
   local d = ns.db.ledger
@@ -117,6 +118,7 @@ function Ledger:DeleteUnassigned(id)
   e.origQty = e.origQty or e.qty
   e.qty = used
   e.total = e.unit * used
+  e.deletedAt = time()
   Changed()
 end
 
@@ -136,6 +138,7 @@ function Ledger:Delete(id)
   local e = self:Get(id)
   if not e then return end
   e.deleted = true
+  e.deletedAt = time()
   for _, tr in ipairs(self:DB().trades) do
     for i = #tr.parts, 1, -1 do
       if tr.parts[i].entry == id then table.remove(tr.parts, i) end
@@ -171,11 +174,33 @@ function Ledger:Restore(id)
   local e = self:Get(id)
   if not e then return end
   e.deleted = nil
+  e.deletedAt = nil
   if e.origQty and e.origQty > e.qty then
     e.qty = e.origQty
     e.total = e.unit * e.qty
   end
   Changed()
+end
+
+-- Forget deleted entries for good after KEEP_DELETED. A deleted sale is
+-- kept at least until its mail has expired, or it would be logged again.
+function Ledger:PurgeDeleted(now)
+  now = now or time()
+  local entries = self:DB().entries
+  for i = #entries, 1, -1 do
+    local e = entries[i]
+    if self:DeletedQty(e) > 0 then
+      e.deletedAt = e.deletedAt or now -- deleted before this was tracked
+      if now - e.deletedAt >= KEEP_DELETED and not (e.expires and e.expires > now) then
+        if e.deleted then
+          table.remove(entries, i)
+        else -- partly deleted: keep the part in trades, forget the rest
+          e.origQty = e.kind == "sell" and e.qty or nil
+          e.deletedAt = nil
+        end
+      end
+    end
+  end
 end
 
 ---------------------------------------------------------------------------

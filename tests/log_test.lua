@@ -89,3 +89,22 @@ assert(L:Summary(tr).spentAH == 45 * 3500 + 1500, "trade untouched by restore")
 ns.LogView:Show(nil)
 show("general log after restore:")
 print("restore test passed")
+
+-- deleted entries are forgotten after 30 days (sales only once their mail expired)
+local now = time()
+L:AddBuy("Sungrass", 4, 4000)
+local sg = L:DB().entries[#L:DB().entries]
+L:AddSale("Elixir", 2, 10000, 500, 50, now + 40 * 86400)
+local sale = L:DB().entries[#L:DB().entries]
+L:Delete(sg.id); L:Delete(sale.id)
+L:DeleteUnassigned(1) -- the 15 unused Gromsblood again
+L:PurgeDeleted(now + 10 * 86400)
+assert(#L:Deleted() == 3, "still restorable after 10 days")
+L:PurgeDeleted(now + 31 * 86400)
+assert(not L:Get(sg.id), "deleted purchase gone after 30 days")
+assert(L:Get(sale.id), "sale kept while its mail could still be there")
+assert(L:Get(1).qty == 45 and L:DeletedQty(L:Get(1)) == 0, "partial delete forgotten, trade part kept")
+L:PurgeDeleted(now + 41 * 86400)
+assert(not L:Get(sale.id), "sale gone after its mail expired")
+assert(L:Summary(tr).spentAH == 45 * 3500 + 1500, "trade untouched by purge")
+print("purge test passed")

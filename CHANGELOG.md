@@ -7,7 +7,7 @@
 - Log: "All log entries" shows only what isn't in a trade yet; deleting there removes only that unused part.
 - Log: Break-even column for purchases (price per item to sell at without a loss after the 5% cut; tooltip also shows the goblin AH's 15%).
 - Crafting profit uses the right AH cut: 5% Horde/Alliance, 15% goblin (Neutral) AH.
-- Log: "Deleted entries" at the bottom of the Log list - restore log entries you deleted.
+- Log: "Deleted entries" at the bottom of the Log list - restore log entries you deleted (kept 30 days, then removed for good).
 
 ## 1.0.0
 First release.

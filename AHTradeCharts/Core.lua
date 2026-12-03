@@ -251,7 +251,10 @@ ns:On("ADDON_LOADED", function(name)
 end)
 
 ns:On("PLAYER_LOGOUT", function()
-  if ns.db then ns.Data:CompactAll() end
+  if ns.db then
+    ns.Data:CompactAll()
+    ns.Ledger:PurgeDeleted()
+  end
 end)
 
 ns:On("PLAYER_ENTERING_WORLD", function() ns.MigrateCharacterRealm() end)
