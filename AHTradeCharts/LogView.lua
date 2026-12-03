@@ -45,24 +45,25 @@ end
 ---------------------------------------------------------------------------
 -- Rows
 ---------------------------------------------------------------------------
+-- General log row: only the part of the entry that isn't in a trade yet.
 local function EntryRow(e)
   local used = ns.Ledger:Used(e.id)
+  local left = e.qty - used
   local note
-  if used >= e.qty then
-    note = "|cff888888" .. table.concat(ns.Ledger:TradesUsing(e.id), ", ") .. "|r"
-  elseif used > 0 then
-    note = ("|cffffd100%d left|r"):format(e.qty - used)
+  if used > 0 then
+    note = ("|cff888888%d in %s|r"):format(used, table.concat(ns.Ledger:TradesUsing(e.id), ", "))
   else
     note = e.char and ("|cff888888" .. e.char .. "|r") or ""
   end
   local buy = e.kind == "buy"
+  local value = e.unit * left
   return {
     key = "e" .. e.id, entry = e,
     cols = {
       date("%d %b %H:%M", e.t),
       buy and "|cffff6666Buy|r" or "|cff44ff44Sale|r",
-      e.name, tostring(e.qty), Money(e.unit),
-      buy and ("|cffff6666" .. "-|r" .. Money(e.total)) or ("|cff44ff44+|r" .. Money(e.total)),
+      e.name, tostring(left), Money(e.unit),
+      buy and ("|cffff6666" .. "-|r" .. Money(value)) or ("|cff44ff44+|r" .. Money(value)),
       note,
     },
   }
@@ -114,9 +115,9 @@ local function RenderRows()
     end
   end
   panel.empty:SetShown(#rowsData == 0)
-  if #rowsData == 0 and not current and ns.UI:SearchText() ~= "" and #ns.Ledger:Entries() > 0 then
+  if #rowsData == 0 and not current and ns.UI:SearchText() ~= "" and #ns.Ledger:Unassigned() > 0 then
     panel.empty:SetText(("No log entries match \"%s\".\n\nClear the search box at the top left to see all %d entries."):format(
-      ns.UI:SearchText(), #ns.Ledger:Entries()))
+      ns.UI:SearchText(), #ns.Ledger:Unassigned()))
   end
   panel.scrollInfo:SetText(#rowsData > visible and ("%d-%d of %d (mouse wheel to scroll)"):format(
     offset + 1, math.min(offset + visible, #rowsData), #rowsData) or "")
@@ -145,19 +146,27 @@ function LogView:Refresh()
     panel.btnA:SetText("Add vendor item...")
     panel.btnB:SetText("Remove ticked")
   else
-    local entries = ns.Ledger:Entries(ns.UI:SearchText())
+    -- only what isn't in a trade yet; entries in trades are shown inside their trade
+    local entries = ns.Ledger:Unassigned(ns.UI:SearchText())
     panel.title:SetText("All log entries")
     panel.big:SetText("")
     local spent, received = 0, 0
     for _, e in ipairs(entries) do
-      if e.kind == "buy" then spent = spent + e.total else received = received + e.total end
+      local value = e.unit * ns.Ledger:Remaining(e)
+      if e.kind == "buy" then spent = spent + value else received = received + value end
     end
     local search = ns.UI:SearchText()
-    panel.summary:SetText(("%d entries%s     bought for %s     sold for %s (after AH cut)"):format(
-      #entries, search ~= "" and (" |cffffd100(filtered by \"" .. search .. "\")|r") or "", Money(spent), Money(received)))
+    local inTrades = #ns.Ledger:Entries() - #ns.Ledger:Unassigned()
+    panel.summary:SetText(("%d not in a trade%s%s     bought %s     sold %s (after AH cut)"):format(
+      #entries, inTrades > 0 and (" |cff888888(" .. inTrades .. " fully in trades)|r") or "",
+      search ~= "" and (" |cffffd100(filtered by \"" .. search .. "\")|r") or "", Money(spent), Money(received)))
     rowsData = {}
     for _, e in ipairs(entries) do table.insert(rowsData, EntryRow(e)) end
-    panel.empty:SetText("No log entries yet.\n\nPurchases made with this addon's Buy window are logged automatically.\nSales are logged when you open your mailbox and the \"Auction successful\" mail is there.")
+    if #ns.Ledger:Entries() > 0 then
+      panel.empty:SetText("Everything is in trades.\n\nOpen a trade on the left to see its entries.")
+    else
+      panel.empty:SetText("No log entries yet.\n\nPurchases made with this addon's Buy window are logged automatically.\nSales are logged when you open your mailbox and the \"Auction successful\" mail is there.")
+    end
     panel.btnA:SetText("Add to trade...")
     panel.btnB:SetText("Delete ticked")
   end
@@ -180,27 +189,36 @@ function LogView:Current() return current end
 ---------------------------------------------------------------------------
 -- Actions
 ---------------------------------------------------------------------------
+-- Add the ticked entries to a trade, one after another: an entry with just
+-- one item is added directly, otherwise you're asked how many.
 local function AddTicked(tr)
-  local picked = CheckedIDs()
-  if #picked == 1 then
-    local e = picked[1].entry
-    local left = ns.Ledger:Remaining(e)
-    if left <= 0 then return ns.Print(e.name .. ": nothing left to add (already used in trades).") end
-    ns.UI:Prompt(("How many of %dx %s for %s? (%d left)"):format(e.qty, e.name, tr.name, left), tostring(left), function(text)
-      local n = tonumber(text)
-      if not n or n <= 0 then return ns.Print("please enter a number.") end
-      local added = ns.Ledger:AddPart(tr, e.id, n)
-      ns.Debug(("added %d %s to %s."):format(added, e.name, tr.name))
-      wipe(checked)
-    end)
-    return
-  end
-  local added = 0
-  for _, r in ipairs(picked) do
-    if ns.Ledger:AddPart(tr, r.entry.id) > 0 then added = added + 1 end
+  local queue = {}
+  for _, r in ipairs(CheckedIDs()) do
+    if ns.Ledger:Remaining(r.entry) > 0 then queue[#queue + 1] = r.entry end
   end
   wipe(checked)
-  ns.Debug(("added %d entr%s to %s."):format(added, added == 1 and "y" or "ies", tr.name))
+  if #queue == 0 then return ns.Print("nothing left to add - those are already in trades.") end
+  local function NextEntry()
+    local e = table.remove(queue, 1)
+    if not e then return end
+    local left = ns.Ledger:Remaining(e)
+    if left <= 1 then
+      ns.Ledger:AddPart(tr, e.id, left)
+      return NextEntry()
+    end
+    local verb = e.kind == "buy" and "bought" or "sold"
+    ns.UI:Prompt(("How many %s (%s) to add to %s? (%d available)"):format(e.name, verb, tr.name, left),
+      tostring(left), function(text)
+        local n = tonumber(text)
+        if n and n > 0 then
+          ns.Ledger:AddPart(tr, e.id, math.min(math.floor(n), left))
+        else
+          ns.Print("not a number - skipped " .. e.name .. ".")
+        end
+        NextEntry()
+      end)
+  end
+  NextEntry()
 end
 
 local function AddToTradeMenu()
@@ -264,7 +282,7 @@ local function ButtonB()
     for _, i in ipairs(vendors) do ns.Ledger:RemoveVendor(current, i) end
     for _, i in ipairs(parts) do ns.Ledger:RemovePart(current, i) end
   else
-    for _, r in ipairs(picked) do ns.Ledger:Delete(r.entry.id) end
+    for _, r in ipairs(picked) do ns.Ledger:DeleteUnassigned(r.entry.id) end
     ns.Debug(("deleted %d log entr%s."):format(#picked, #picked == 1 and "y" or "ies"))
   end
   wipe(checked)

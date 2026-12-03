@@ -56,7 +56,7 @@ end
 function Ledger:AddSale(name, qty, gross, cut, deposit, expires)
   local received = gross - (cut or 0)
   table.insert(self:DB().entries, {
-    id = NewId(), t = time(), kind = "sell", name = name, qty = qty,
+    id = NewId(), t = time(), kind = "sell", name = name, qty = qty, origQty = qty,
     gross = gross, cut = cut or 0, deposit = deposit or 0,
     total = received, unit = received / qty, expires = expires,
     char = UnitName("player"),
@@ -96,6 +96,28 @@ end
 
 function Ledger:Remaining(e)
   return math.max(0, e.qty - self:Used(e.id))
+end
+
+-- Entries (or parts of them) not in any trade yet - what the general log shows.
+function Ledger:Unassigned(filter)
+  local out = {}
+  for _, e in ipairs(self:Entries(filter)) do
+    if self:Remaining(e) > 0 then out[#out + 1] = e end
+  end
+  return out
+end
+
+-- Delete what's not in a trade: the whole entry if unused, otherwise just
+-- the unused rest (the part inside trades stays as it is).
+function Ledger:DeleteUnassigned(id)
+  local e = self:Get(id)
+  if not e then return end
+  local used = self:Used(id)
+  if used <= 0 then return self:Delete(id) end
+  e.origQty = e.origQty or e.qty
+  e.qty = used
+  e.total = e.unit * used
+  Changed()
 end
 
 function Ledger:TradesUsing(id)
@@ -210,7 +232,7 @@ end
 ---------------------------------------------------------------------------
 local function KnownSale(name, gross, qty, expires)
   for _, e in ipairs(Ledger:DB().entries) do
-    if e.kind == "sell" and e.name == name and e.gross == gross and e.qty == qty
+    if e.kind == "sell" and e.name == name and e.gross == gross and (e.origQty or e.qty) == qty
       and e.expires and math.abs(e.expires - expires) < SALE_MATCH_SECONDS then
       return true
     end

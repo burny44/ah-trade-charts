@@ -189,7 +189,7 @@ local function RefreshRows()
         else
           row.name:SetText("All log entries")
           row.name:SetTextColor(1, 0.82, 0)
-          row.count:SetText("|cff888888" .. #ns.Ledger:Entries() .. "|r")
+          row.count:SetText("|cff888888" .. #ns.Ledger:Unassigned() .. "|r")
         end
         row.fav:Hide()
         row.selected:SetColorTexture(1, 0.82, 0, 0.15)

@@ -46,8 +46,9 @@ one lowest price per day) is imported so the charts aren't empty.
   - purchases made with the Buy window are logged automatically;
   - sales are logged from "Auction successful" mails when you open your mailbox
     (sale price, AH cut, received) — delete the ones you don't want;
-  - **trades**: group log entries by hand (partial amounts allowed), add vendor
-    items, and see spent / received / profit.
+  - **trades**: group log entries by hand (you're asked how many when an entry
+    has more than one), add vendor items, and see spent / received / profit.
+    Entries in a trade leave the general log and show up only in their trade.
 
 ## Slash commands
 `/ahtc` toggle window · `/ahtc <item link or name>` · `/ahtc fav <link|name>` ·

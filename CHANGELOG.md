@@ -3,6 +3,8 @@
 ## Unreleased
 - Reorder groups, items inside groups and favorites by drag & drop (or Move up / down).
 - Empty lists say so when the search box is filtering them.
+- Log: adding to a trade asks how many only for entries of more than one.
+- Log: "All log entries" shows only what isn't in a trade yet; deleting there removes only that unused part.
 
 ## 1.0.0
 First release.
