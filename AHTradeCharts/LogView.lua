@@ -18,15 +18,19 @@ local COLS = { -- x offset, width (nil = up to the right edge), justify
   { 266, 58, "RIGHT" }, -- each
   { 326, 66, "RIGHT" }, -- total
   { 394, 64, "RIGHT" }, -- break-even sell price (purchases)
-  { 464, nil, "LEFT" }, -- note
+  { 462, 64, "RIGHT" }, -- lowest AH price now (main log only)
+  { 532, 170, "LEFT" }, -- note
 }
-local HEADERS = { "Date", "Type", "Item", "Qty", "Each", "Total", "Break-even", "" }
+local HEADERS = { "Date", "Type", "Item", "Qty", "Each", "Total", "Break-even", "AH now", "" }
+local CELLS_X = 22 -- columns start right of the tick box and scroll sideways
+local CONTENT_W = 532 + 170 - CELLS_X
 
 
 local panel
 local rowsData = {}
 local checked = {}
 local offset = 0
+local hoffset = 0 -- horizontal scroll, pixels
 local current -- nil = all entries, or a trade
 local showDeleted -- the "Deleted entries" view
 LogView.DELETED = {} -- pass to Show() for the deleted entries view
@@ -38,6 +42,22 @@ local function Signed(c) return ns.SignedMoney(c) end
 local function BreakEvenCol(e)
   if e.kind ~= "buy" then return "" end
   return "|cffffd100" .. Money(ns.Data:BreakEven(e.unit)) .. "|r"
+end
+
+-- Lowest buyout in the viewed AH right now, from the last scan or refresh.
+local function NowPrice(name)
+  local h = ns.Data:GetHouse(ns.UI:GetViewKey())
+  local pt = ns.Data:GetLastPoint(h, name)
+  return pt and pt.min, pt and pt.t
+end
+
+-- purchases: green if selling at today's price beats break-even, red if not
+local function NowCol(e)
+  local now = NowPrice(e.name)
+  if not now then return "|cff666666-|r" end
+  if e.kind ~= "buy" then return Money(now) end
+  local be = ns.Data:BreakEven(e.unit, ns.Data:CutFor(ns.UI:GetViewKey()))
+  return (now >= be and "|cff44ff44" or "|cffff6666") .. Money(now) .. "|r"
 end
 
 local function VisibleRows()
@@ -75,6 +95,7 @@ local function EntryRow(e)
       e.name, tostring(left), Money(e.unit),
       buy and ("|cffff6666" .. "-|r" .. Money(value)) or ("|cff44ff44+|r" .. Money(value)),
       BreakEvenCol(e),
+      NowCol(e),
       note,
     },
   }
@@ -92,6 +113,7 @@ local function DeletedRow(e)
       e.name, tostring(n), Money(e.unit),
       "|cff888888" .. Money(e.unit * n) .. "|r",
       BreakEvenCol(e),
+      "",
       e.deleted and "|cff888888deleted|r" or ("|cff888888rest deleted (%d kept)|r"):format(e.qty),
     },
   }
@@ -112,7 +134,7 @@ local function TradeRows(tr)
           e.name, p.qty < e.qty and (p.qty .. "/" .. e.qty) or tostring(p.qty), Money(e.unit),
           buy and ("|cffff6666-|r" .. Money(amount)) or ("|cff44ff44+|r" .. Money(amount)),
           BreakEvenCol(e),
-          "",
+          "", "",
         },
       })
     end
@@ -121,7 +143,7 @@ local function TradeRows(tr)
     table.insert(out, {
       key = "v" .. i, vendorIndex = i,
       cols = { "", "|cff88ccffVendor|r", v.name, tostring(v.qty), Money(v.unit),
-        "|cffff6666-|r" .. Money(v.unit * v.qty), "|cffffd100" .. Money(ns.Data:BreakEven(v.unit)) .. "|r", "" },
+        "|cffff6666-|r" .. Money(v.unit * v.qty), "|cffffd100" .. Money(ns.Data:BreakEven(v.unit)) .. "|r", "", "" },
     })
   end
   return out
@@ -131,16 +153,27 @@ local function RenderRows()
   local visible = VisibleRows()
   local maxOffset = math.max(0, #rowsData - visible)
   offset = math.max(0, math.min(offset, maxOffset))
+  local maxH = math.max(0, CONTENT_W - (panel.table:GetWidth() - CELLS_X))
+  hoffset = math.max(0, math.min(hoffset, maxH))
+  panel.hbar:SetShown(maxH > 0)
+  if maxH > 0 then
+    panel.hbar:SetMinMaxValues(0, maxH)
+    panel.hbar:SetValue(hoffset)
+  end
+  panel.headers:SetPoint("BOTTOMLEFT", panel.headerClip, "BOTTOMLEFT", -hoffset, 0)
   for i, row in ipairs(panel.rows) do
     local r = rowsData[offset + i]
+    row.cells:SetPoint("TOPLEFT", row, "TOPLEFT", CELLS_X - hoffset, 0)
     if r and i <= visible then
       row.data = r
       for c, fs in ipairs(row.cols) do fs:SetText(r.cols[c] or "") end
       row.check:SetChecked(checked[r.key] and true or false)
       row:Show()
+      row.cells:Show()
     else
       row.data = nil
       row:Hide()
+      row.cells:Hide()
     end
   end
   panel.empty:SetShown(#rowsData == 0)
@@ -148,7 +181,7 @@ local function RenderRows()
     panel.empty:SetText(("No log entries match \"%s\".\n\nClear the search box at the top left to see all %d entries."):format(
       ns.UI:SearchText(), #ns.Ledger:Unassigned()))
   end
-  panel.scrollInfo:SetText(#rowsData > visible and ("%d-%d of %d (mouse wheel to scroll)"):format(
+  panel.scrollInfo:SetText(#rowsData > visible and ("%d-%d of %d (mouse wheel; Shift + wheel scrolls sideways)"):format(
     offset + 1, math.min(offset + visible, #rowsData), #rowsData) or "")
 end
 
@@ -201,6 +234,15 @@ function LogView:Refresh()
       search ~= "" and (" |cffffd100(filtered by \"" .. search .. "\")|r") or "", Money(spent), Money(received)))
     rowsData = {}
     for _, e in ipairs(entries) do table.insert(rowsData, EntryRow(e)) end
+    -- keep "AH now" fresh: re-search these items while the AH is open
+    -- (each item at most every few minutes; trades and deleted ones aren't)
+    if ns.Refresh:Available() then
+      local names, seen = {}, {}
+      for _, e in ipairs(entries) do
+        if not seen[e.name] then seen[e.name] = true; names[#names + 1] = e.name end
+      end
+      ns.Refresh:Queue(names)
+    end
     if #ns.Ledger:Entries() > 0 then
       panel.empty:SetText("Everything is in trades.\n\nOpen a trade on the left to see its entries.")
     else
@@ -371,17 +413,41 @@ function LogView:Create(parent)
   tbl:SetBackdropColor(0, 0, 0, 0.45)
   tbl:SetBackdropBorderColor(1, 1, 1, 0.12)
   tbl:EnableMouseWheel(true)
-  tbl:SetScript("OnMouseWheel", function(_, delta) offset = offset - delta * 3; RenderRows() end)
+  tbl:SetScript("OnMouseWheel", function(_, delta)
+    if IsShiftKeyDown and IsShiftKeyDown() then
+      hoffset = hoffset - delta * 60
+    else
+      offset = offset - delta * 3
+    end
+    RenderRows()
+  end)
   tbl:SetScript("OnSizeChanged", function() if panel:IsShown() then RenderRows() end end)
   panel.table = tbl
 
+  -- Columns sit in clipped strips so they can scroll sideways when the
+  -- window is narrower than the table (always the case in the AH tab).
+  local headerClip = CreateFrame("Frame", nil, panel)
+  headerClip:SetPoint("BOTTOMLEFT", tbl, "TOPLEFT", CELLS_X, 0)
+  headerClip:SetPoint("RIGHT", tbl, "RIGHT", 0, 0)
+  headerClip:SetHeight(16)
+  headerClip:SetClipsChildren(true)
+  panel.headerClip = headerClip
+  panel.headers = CreateFrame("Frame", nil, headerClip)
+  panel.headers:SetSize(CONTENT_W, 16)
+  panel.headers:SetPoint("BOTTOMLEFT", 0, 0)
   for c, h in ipairs(HEADERS) do
-    local fs = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    fs:SetPoint("BOTTOMLEFT", tbl, "TOPLEFT", COLS[c][1], 3)
-    if COLS[c][2] then fs:SetWidth(COLS[c][2]) end
+    local fs = panel.headers:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    fs:SetPoint("BOTTOMLEFT", COLS[c][1] - CELLS_X, 3)
+    fs:SetWidth(COLS[c][2])
     fs:SetJustifyH(COLS[c][3])
     fs:SetText(h)
   end
+
+  local clip = CreateFrame("Frame", nil, tbl)
+  clip:SetPoint("TOPLEFT", CELLS_X, 0)
+  clip:SetPoint("BOTTOMRIGHT", -1, 1)
+  clip:SetClipsChildren(true)
+  clip:SetFrameLevel(tbl:GetFrameLevel() + 10) -- text above the row highlights
 
   panel.rows = {}
   for i = 1, 40 do
@@ -429,6 +495,16 @@ function LogView:Create(parent)
           GameTooltip:AddDoubleLine("  Horde / Alliance AH (5% cut)", Money(ns.Data:BreakEven(e.unit, ns.Data.AH_CUT)), 0.8, 0.8, 0.8, 1, 1, 1)
           GameTooltip:AddDoubleLine("  goblin AH (15% cut)", Money(ns.Data:BreakEven(e.unit, ns.Data.AH_CUT_NEUTRAL)), 0.8, 0.8, 0.8, 1, 1, 1)
         end
+        local now, nowT = NowPrice(e.name)
+        if r.cols[8] ~= "" and now then
+          GameTooltip:AddDoubleLine("Lowest on the AH now", Money(now) .. " |cff888888(" .. ns.FormatAgo(nowT) .. ")|r",
+            0.8, 0.8, 0.8, 1, 1, 1)
+          if e.kind == "buy" then
+            local cut = ns.Data:CutFor(ns.UI:GetViewKey())
+            GameTooltip:AddDoubleLine(("Sold at that, each (after %d%% cut)"):format(cut * 100),
+              Signed(now * (1 - cut) - e.unit), 0.8, 0.8, 0.8, 1, 1, 1)
+          end
+        end
         local used = ns.Ledger:Used(e.id)
         GameTooltip:AddDoubleLine("Used in trades", ("%d of %d"):format(used, e.qty), 0.8, 0.8, 0.8, 1, 1, 1)
         for _, n in ipairs(ns.Ledger:TradesUsing(e.id)) do GameTooltip:AddLine("  " .. n, 0.6, 0.6, 0.6) end
@@ -439,11 +515,15 @@ function LogView:Create(parent)
       GameTooltip:Show()
     end)
     row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    row.cells = CreateFrame("Frame", nil, clip) -- not mouse enabled: clicks reach the row
+    row.cells:SetSize(CONTENT_W, ROW_H)
+    row.cells:SetPoint("TOPLEFT", row, "TOPLEFT", CELLS_X, 0)
+    row.cells:Hide()
     row.cols = {}
     for c, col in ipairs(COLS) do
-      local fs = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-      fs:SetPoint("LEFT", col[1], 0)
-      if col[2] then fs:SetWidth(col[2]) else fs:SetPoint("RIGHT", row, "RIGHT", -4, 0) end
+      local fs = row.cells:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+      fs:SetPoint("LEFT", col[1] - CELLS_X, 0)
+      fs:SetWidth(col[2])
       fs:SetJustifyH(col[3])
       fs:SetWordWrap(false)
       row.cols[c] = fs
@@ -460,7 +540,31 @@ function LogView:Create(parent)
   panel.scrollInfo = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
   panel.scrollInfo:SetPoint("TOPRIGHT", tbl, "BOTTOMRIGHT", 0, -2)
 
+  -- sideways scrollbar, shown only when the columns don't fit
+  local hbar = CreateFrame("Slider", nil, panel)
+  hbar:SetOrientation("HORIZONTAL")
+  hbar:SetSize(180, 10)
+  hbar:SetPoint("TOPLEFT", tbl, "BOTTOMLEFT", 2, -3)
+  local track = hbar:CreateTexture(nil, "BACKGROUND")
+  track:SetAllPoints()
+  track:SetColorTexture(1, 1, 1, 0.1)
+  local thumb = hbar:CreateTexture(nil, "OVERLAY")
+  thumb:SetColorTexture(1, 0.82, 0, 0.7)
+  thumb:SetSize(50, 10)
+  hbar:SetThumbTexture(thumb)
+  hbar:SetMinMaxValues(0, 1)
+  hbar:SetValue(0)
+  hbar:SetScript("OnValueChanged", function(_, v)
+    if math.abs(v - hoffset) >= 1 then hoffset = v; RenderRows() end
+  end)
+  hbar:EnableMouseWheel(true)
+  hbar:SetScript("OnMouseWheel", function(_, delta) hoffset = hoffset - delta * 60; RenderRows() end)
+  hbar:Hide()
+  panel.hbar = hbar
+
   return panel
 end
 
 ns:Listen("LEDGER_CHANGED", function() LogView:Refresh() end)
+-- new prices (scan or refresh) update the "AH now" column
+ns:Listen("DATA_CHANGED", function() LogView:Refresh() end)

@@ -46,6 +46,8 @@ one lowest price per day) is imported so the charts aren't empty.
 - **Log tab:**
   - purchases made with the Buy window are logged automatically, with a
     **break-even** sell price (what you must sell each for to not lose money after the cut);
+  - **AH now** shows the lowest AH price for what's in the general log (green above your break-even,
+    red below), kept up to date while the AH is open. Shift + mouse wheel scrolls the table sideways;
   - sales are logged from "Auction successful" mails when you open your mailbox
     (sale price, AH cut, received) — delete the ones you don't want
     (deleted by mistake? *Deleted entries* at the bottom of the list restores them for 30 days);

@@ -108,3 +108,24 @@ L:PurgeDeleted(now + 41 * 86400)
 assert(not L:Get(sale.id), "sale gone after its mail expired")
 assert(L:Summary(tr).spentAH == 45 * 3500 + 1500, "trade untouched by purge")
 print("purge test passed")
+
+-- "AH now" column: main log only, green above break-even, red below;
+-- only main-log items are sent to the AH refresh
+local queued = {}
+ns.Refresh.Queue = function(_, names) for _, n in ipairs(names) do queued[n] = true end return 0 end
+local h = ns.Data:GetHouse(ns.UI:GetViewKey(), true)
+ns.Data:AddPoint(h, "Gromsblood", time(), 4000, 4000, 100, 5)  -- break-even 3684 -> green
+ns.Data:AddPoint(h, "Blindweed", time(), 1500, 1500, 100, 5)   -- paid 2000 each -> red
+L:AddBuy("Gromsblood", 10, 35000) -- 3500 each, break-even 3684
+ns.LogView:Show(nil)
+local now = {}
+for _, r in ipairs(logRows()) do local c = rawget(r, "data").cols; now[c[3]] = c[8] end
+print("AH now: Gromsblood " .. tostring(now.Gromsblood) .. ", Blindweed " .. tostring(now.Blindweed))
+assert(now.Gromsblood:find("44ff44") and now.Gromsblood:find("4000c"), "green, above break-even")
+assert(now.Blindweed:find("ff6666") and now.Blindweed:find("1500c"), "red, below break-even")
+assert(queued.Gromsblood and queued.Blindweed, "main log items refreshed")
+queued = {}
+ns.LogView:Show(tr)
+assert(next(queued) == nil, "a trade doesn't refresh anything")
+for _, r in ipairs(logRows()) do assert(rawget(r, "data").cols[8] == "", "no AH now column in trades") end
+print("AH now test passed")

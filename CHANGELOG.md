@@ -8,6 +8,7 @@
 - Log: Break-even column for purchases (price per item to sell at without a loss after the 5% cut; tooltip also shows the goblin AH's 15%).
 - Crafting profit uses the right AH cut: 5% Horde/Alliance, 15% goblin (Neutral) AH.
 - Log: "Deleted entries" at the bottom of the Log list - restore log entries you deleted (kept 30 days, then removed for good).
+- Log: "AH now" column in All log entries - the lowest AH price right now (green above your break-even, red below); those items are re-searched on the AH while the log is open. The table scrolls sideways (Shift + mouse wheel or the bar below it) when the window is too narrow.
 
 ## 1.0.0
 First release.
